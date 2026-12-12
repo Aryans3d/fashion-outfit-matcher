@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atelier Match — Gemini Multimodal Fashion Outfit Matcher</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script>
+      (function () {
+        const saved = localStorage.getItem('atelier_theme');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="brand-title serif-title">Atelier Match</h2>
+            <div class="brand-sub">Gemini Multimodal Outfit Studio</div>
+          </div>
+        </div>
+
+        <div class="nav-controls">
+          <div class="tab-group">
+            <button id="tab-matcher" class="tab-btn active" type="button">Outfit Matcher</button>
+            <button id="tab-catalog" class="tab-btn" type="button">Catalog (<span id="catalog-count">0</span>)</button>
+          </div>
+          <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <span id="theme-icon" aria-hidden="true">🌙</span>
+            <span id="theme-label">Dark</span>
+          </button>
+          <button id="open-key-modal" class="key-btn" type="button">
+            <span id="key-status-dot" class="status-dot warn"></span>
+            <span id="key-status-text">Set Gemini Key</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- MATCHER VIEW -->
+      <section id="view-matcher">
+        <div class="hero-banner">
+          <div>
+            <h1 class="serif-title">Upload one garment. Build the whole look.</h1>
+            <p>
+              Powered by pretrained multimodal image-text embeddings (<code>gemini-embedding-2</code>) and
+              <code>gemini-2.5-flash</code> — zero model training required.
+            </p>
+          </div>
+          <div class="model-badges">
+            <span class="model-pill">gemini-embedding-2 (3072-d)</span>
+            <span class="model-pill">Cosine Similarity</span>
+          </div>
+        </div>
+
+        <div class="studio-grid">
+          <!-- Left Column -->
+          <div class="card">
+            <div class="card-title">
+              <span>1. Your Anchor Garment</span>
+              <span id="file-size-label"></span>
+            </div>
+
+            <div id="dropzone" class="dropzone" tabindex="0">
+              <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+              <div id="preview-wrap" class="preview-wrap hidden">
+                <img id="preview-img" alt="Uploaded garment preview" />
+              </div>
+              <div id="dropzone-icon" class="dropzone-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              </div>
+              <div id="dropzone-label" class="dropzone-label">Drop a garment photo or click to browse</div>
+              <div class="dropzone-hint">Supports JPG, PNG, WebP up to 10 MB</div>
+            </div>
+
+            <div class="samples-row">
+              <div class="samples-label">Or try a sample garment:</div>
+              <div id="samples-grid" class="samples-grid"></div>
+            </div>
+
+            <div class="occasion-section">
+              <div class="card-title" style="margin-bottom: 10px">2. Target Aesthetic / Occasion</div>
+              <div id="occasion-pills" class="pill-row"></div>
+            </div>
+
+            <button id="match-btn" class="primary-btn" type="button" disabled>
+              Recommend Matching Outfit
+            </button>
+
+            <div id="match-error" class="error-box hidden"></div>
+          </div>
+
+          <!-- Right Column -->
+          <div id="results-panel">
+            <div class="card empty-studio">
+              <h3 class="serif-title">Ready to style your piece</h3>
+              <p>
+                Upload any jacket, shirt, trousers, or shoes. Gemini embeds your photo into a shared
+                image-text vector space and pairs it with complementary items from the catalog.
+              </p>
+              <div class="pipeline-steps">
+                <div class="pipeline-step">1. Multimodal Image Embedding</div>
+                <div class="pipeline-step">2. Stylist Attribute Extraction</div>
+                <div class="pipeline-step">3. Cosine Vector Ranking</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CATALOG VIEW -->
+      <section id="view-catalog" class="hidden">
+        <div class="hero-banner">
+          <div>
+            <h1 class="serif-title">Curated Wardrobe Catalog</h1>
+            <p>
+              Search across all pieces using natural language semantic embeddings via
+              <code>gemini-embedding-2</code>.
+            </p>
+          </div>
+        </div>
+
+        <form id="catalog-search-form" class="search-bar">
+          <input
+            id="catalog-search-input"
+            type="text"
+            class="search-input"
+            placeholder='Try "warm autumn smart casual layers" or "minimalist black evening"...'
+          />
+          <button id="catalog-search-btn" type="submit" class="search-btn">Semantic Search</button>
+          <button id="catalog-clear-btn" type="button" class="btn-ghost hidden">Clear</button>
+        </form>
+
+        <div id="catalog-error" class="error-box hidden" style="margin-bottom: 16px"></div>
+        <div id="catalog-grid" class="outfit-grid"></div>
+      </section>
+    </main>
+
+    <!-- API Key Modal -->
+    <div id="key-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h3 class="serif-title">Gemini API Key</h3>
+        <p>
+          Enter your Google Gemini API key to run <code>gemini-embedding-2</code> and
+          <code>gemini-2.5-flash</code>. You can also set <code>GEMINI_API_KEY</code> in <code>.env</code>.
+        </p>
+        <input id="key-input" type="password" class="modal-input" placeholder="AIza..." />
+        <div class="modal-actions">
+          <button id="key-cancel-btn" type="button" class="btn-ghost">Cancel</button>
+          <button id="key-save-btn" type="button" class="btn-solid">Save Key</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
