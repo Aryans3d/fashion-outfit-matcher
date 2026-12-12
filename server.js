@@ -10,7 +10,10 @@ import { GoogleGenAI } from '@google/genai';
 import { CATALOG_ITEMS } from './data/catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CACHE_PATH = path.join(__dirname, 'data', 'catalog-embeddings.json');
+const CACHE_PATH = process.env.VERCEL
+  ? '/tmp/catalog-embeddings.json'
+  : path.join(__dirname, 'data', 'catalog-embeddings.json');
+let memoryEmbeddingCache = null;
 
 const EMBEDDING_MODEL = 'gemini-embedding-2';
 const VISION_MODEL = 'gemini-4-hydrogen';
@@ -54,15 +57,22 @@ function hashText(text) {
 }
 
 async function readEmbeddingCache() {
+  if (memoryEmbeddingCache) return memoryEmbeddingCache;
   try {
-    return JSON.parse(await fs.readFile(CACHE_PATH, 'utf8'));
+    memoryEmbeddingCache = JSON.parse(await fs.readFile(CACHE_PATH, 'utf8'));
+    return memoryEmbeddingCache;
   } catch {
     return {};
   }
 }
 
 async function writeEmbeddingCache(cache) {
-  await fs.writeFile(CACHE_PATH, JSON.stringify(cache), 'utf8');
+  memoryEmbeddingCache = cache;
+  try {
+    await fs.writeFile(CACHE_PATH, JSON.stringify(cache), 'utf8');
+  } catch {
+    // Ignore write failures on read-only serverless filesystems
+  }
 }
 
 function extractVector(response) {
@@ -324,6 +334,10 @@ app.use((err, _req, res, _next) => {
   res.status(400).json({ error: err.message || 'Bad request' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Atelier Match running at http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Atelier Match running at http://localhost:${PORT}`);
+  });
+}
+
+export default app;
